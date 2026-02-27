@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>NoteSphere</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+
+body{
+font-family:sans-serif;
+background:linear-gradient(135deg,#6366f1,#9333ea);
+min-height:100vh;
+}
+
+.card{
+background:white;
+border-radius:20px;
+padding:20px;
+box-shadow:0 10px 30px rgba(0,0,0,0.1);
+}
+
+</style>
+
+</head>
+
+<body class="p-4 max-w-xl mx-auto">
+
+<h1 class="text-3xl font-bold mb-4 text-white">NoteSphere</h1>
+
+<!-- LOGIN -->
+
+<div id="login-box" class="card mb-6">
+
+<input id="login-user" class="w-full p-3 border rounded mb-3" placeholder="Username">
+
+<input id="login-pass" type="password" class="w-full p-3 border rounded mb-3" placeholder="Password">
+
+<button onclick="login()" class="bg-black text-white w-full p-3 rounded mb-2">Sign In</button>
+
+<button onclick="register()" class="border w-full p-3 rounded mb-2">Sign Up</button>
+
+<button onclick="adminLogin()" class="bg-orange-500 text-white w-full p-3 rounded">Admin Login</button>
+
+</div>
+
+<!-- APP -->
+
+<div id="app" style="display:none">
+
+<div class="flex justify-between mb-4 text-white">
+
+<div class="font-bold">
+User: <span id="user-display"></span>
+</div>
+
+<button onclick="logout()" class="border px-3 py-1 rounded">Logout</button>
+
+</div>
+
+<!-- CREATE NOTE -->
+
+<div class="card mb-6">
+
+<input id="note-title" class="w-full p-3 border rounded mb-3" placeholder="Note Title">
+
+<textarea id="note-content" class="w-full p-3 border rounded mb-3" placeholder="Start writing..."></textarea>
+
+<input id="note-image" class="w-full p-3 border rounded mb-3" placeholder="Paste Image URL">
+
+<div class="flex gap-2">
+
+<button onclick="togglePrivacy()" id="privacy-btn" class="border p-3 rounded">
+Private
+</button>
+
+<button onclick="saveNote()" class="bg-black text-white p-3 rounded flex-1">
+Save
+</button>
+
+</div>
+
+</div>
+
+<!-- ROOM -->
+
+<div class="card mb-6">
+
+<div class="flex gap-2">
+
+<button onclick="setRoom()" class="border p-3 rounded flex-1">
+Create / Join Room
+</button>
+
+<button onclick="deleteRoom()" class="bg-red-500 text-white p-3 rounded flex-1">
+Delete Room (Admin)
+</button>
+
+</div>
+
+<div id="room-display" class="text-sm text-orange-500 mt-2"></div>
+
+</div>
+
+<!-- FILTER -->
+
+<div class="flex gap-2 mb-6">
+
+<button onclick="fetchNotes('all')" class="border p-2 rounded flex-1 bg-white">All</button>
+
+<button onclick="fetchNotes('private')" class="border p-2 rounded flex-1 bg-white">Private</button>
+
+<button onclick="fetchNotes('public')" class="border p-2 rounded flex-1 bg-white">Public</button>
+
+<button onclick="fetchNotes('room')" class="border p-2 rounded flex-1 bg-white">Room</button>
+
+</div>
+
+<div id="notes-list" class="space-y-4"></div>
+
+<script>
+
+const SUPABASE_URL="https://dgrikztmdcwidviyhbjt.supabase.co"
+
+const SUPABASE_KEY="sb_publishable_6SuIzgsD1lS57NednPLyTg_s4f8y2Yu"
+
+const client = supabase.createClient(SUPABASE_URL,SUPABASE_KEY)
+
+let currentUser=""
+let isPublic=false
+let currentRoom=null
+let isAdmin=false
+
+const ADMIN_PASSWORD="25480G"
+
+async function register(){
+
+let u=login-user.value
+let p=login-pass.value
+
+await client.from("users").insert([{username:u,password:p}])
+
+alert("สมัครสมาชิกสำเร็จ")
+
+}
+
+async function login(){
+
+let u=login-user.value
+let p=login-pass.value
+
+let {data}=await client.from("users")
+.select("*")
+.eq("username",u)
+.eq("password",p)
+
+if(!data || data.length==0){
+
+alert("Login ไม่ถูก")
+
+}else{
+
+currentUser=u
+
+user-display.innerText=u
+
+login-box.style.display="none"
+app.style.display="block"
+
+fetchNotes("all")
+
+}
+
+}
+
+function adminLogin(){
+
+let pass=prompt("Admin Password")
+
+if(pass===ADMIN_PASSWORD){
+
+isAdmin=true
+currentUser="admin"
+
+user-display.innerText="admin"
+
+login-box.style.display="none"
+app.style.display="block"
+
+alert("Admin Mode")
+
+fetchNotes("all")
+
+}
+
+}
+
+function logout(){
+
+location.reload()
+
+}
+
+function togglePrivacy(){
+
+isPublic=!isPublic
+
+privacy-btn.innerText=isPublic?"Public":"Private"
+
+}
+
+async function saveNote(){
+
+await client.from("notes").insert([{
+
+title:note-title.value,
+content:note-content.value,
+image_url:note-image.value,
+is_public:isPublic,
+author:currentUser,
+room_id:currentRoom,
+created_at:new Date()
+
+}])
+
+fetchNotes("all")
+
+}
+
+function setRoom(){
+
+let id=prompt("ใส่รหัสห้อง")
+
+if(!id) return
+
+currentRoom=id
+
+room-display.innerText="Room: "+id
+
+fetchNotes("room")
+
+}
+
+async function deleteRoom(){
+
+if(!isAdmin){
+
+alert("Admin เท่านั้น")
+
+return
+
+}
+
+await client.from("notes").delete().eq("room_id",currentRoom)
+
+alert("ลบ Room แล้ว")
+
+fetchNotes("all")
+
+}
+
+async function deleteNote(id,author){
+
+if(author!==currentUser && !isAdmin){
+
+alert("ไม่มีสิทธิ์")
+
+return
+
+}
+
+await client.from("notes").delete().eq("id",id)
+
+fetchNotes("all")
+
+}
+
+async function editNote(id,title,content){
+
+let t=prompt("Title",title)
+let c=prompt("Content",content)
+
+await client.from("notes").update({
+
+title:t,
+content:c
+
+}).eq("id",id)
+
+fetchNotes("all")
+
+}
+
+async function toggleNotePrivacy(id,current){
+
+await client.from("notes").update({
+
+is_public:!current
+
+}).eq("id",id)
+
+fetchNotes("all")
+
+}
+
+async function fetchNotes(mode){
+
+let query=client.from("notes").select("*")
+
+if(mode=="public")
+query=query.eq("is_public",true)
+
+else if(mode=="private")
+query=query.eq("author",currentUser).eq("is_public",false)
+
+else if(mode=="room")
+query=query.eq("room_id",currentRoom)
+
+else
+query=query.or(`is_public.eq.true,author.eq.${currentUser}`)
+
+let {data}=await query.order("created_at",{ascending:false})
+
+notes-list.innerHTML=""
+
+data.forEach(n=>{
+
+notes-list.innerHTML+=`
+
+<div class="card">
+
+<h3 class="font-bold text-lg">${n.title}</h3>
+
+${n.image_url?`<img src="${n.image_url}" class="my-2 rounded-lg">`:""}
+
+<p>${n.content}</p>
+
+<div class="text-xs text-gray-400 mt-2">
+
+@${n.author}
+
+${n.room_id?" | Room:"+n.room_id:""}
+
+</div>
+
+<div class="flex flex-wrap gap-2 mt-3">
+
+<button onclick="editNote('${n.id}','${n.title}','${n.content}')"
+class="bg-blue-500 text-white px-3 py-1 rounded">
+Edit
+</button>
+
+<button onclick="deleteNote('${n.id}','${n.author}')"
+class="bg-red-500 text-white px-3 py-1 rounded">
+Delete
+</button>
+
+<button onclick="toggleNotePrivacy('${n.id}',${n.is_public})"
+class="bg-purple-500 text-white px-3 py-1 rounded">
+
+${n.is_public?"Make Private":"Make Public"}
+
+</button>
+
+</div>
+
+</div>
+
+`
+
+})
+
+}
+
+</script>
+
+</body>
+</html>
